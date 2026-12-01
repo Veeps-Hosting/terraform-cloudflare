@@ -13,6 +13,11 @@ output "custom_firewall_ruleset_id" {
   value       = one(cloudflare_ruleset.custom_firewall[*].id)
 }
 
+output "rate_limit_ruleset_id" {
+  description = "ID of the http_ratelimit entrypoint ruleset, or null."
+  value       = one(cloudflare_ruleset.rate_limit[*].id)
+}
+
 output "managed_waf_ruleset_id" {
   description = "ID of the http_request_firewall_managed entrypoint ruleset, or null."
   value       = one(cloudflare_ruleset.managed_waf[*].id)

@@ -148,3 +148,13 @@ resource "cloudflare_ruleset" "cache" {
   phase   = "http_request_cache_settings"
   rules   = jsondecode(jsonencode(local.cache_rules))
 }
+
+resource "cloudflare_ruleset" "rate_limit" {
+  count = length(var.rate_limit_rules) > 0 ? 1 : 0
+
+  zone_id = local.zone_id
+  name    = "default"
+  kind    = "zone"
+  phase   = "http_ratelimit"
+  rules   = jsondecode(jsonencode(var.rate_limit_rules))
+}

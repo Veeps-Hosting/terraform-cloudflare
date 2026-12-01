@@ -108,6 +108,12 @@ import {
 }
 
 import {
+  for_each = length(var.rate_limit_rules) > 0 && contains(keys(local.adopt_ruleset_ids), "http_ratelimit") ? toset(["this"]) : toset([])
+  to       = cloudflare_ruleset.rate_limit[0]
+  id       = "zones/${local.zone_id}/${local.adopt_ruleset_ids["http_ratelimit"]}"
+}
+
+import {
   for_each = contains(local.adopt_singletons, "bot_management") ? toset(["this"]) : toset([])
   to       = cloudflare_bot_management.this[0]
   id       = local.zone_id

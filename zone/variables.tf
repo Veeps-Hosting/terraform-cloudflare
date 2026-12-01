@@ -182,6 +182,19 @@ variable "firewall_rules_tail" {
   default     = []
 }
 
+# ---------------------------------------------------------------------------------------------------------------------
+# RATE LIMITING RULES
+# Raw cloudflare_ruleset rule objects for the http_ratelimit phase (action, expression, description, ratelimit ...).
+# Empty (the default) creates no ruleset. Plan limits apply: Business allows 5 rules, counting by ip.src or
+# cf.unique_visitor_id plus cf.colo.id, periods up to 600 s.
+# ---------------------------------------------------------------------------------------------------------------------
+
+variable "rate_limit_rules" {
+  description = "Raw rate limiting rules (http_ratelimit entrypoint). Empty creates no ruleset."
+  type        = any
+  default     = []
+}
+
 variable "icinga_allowlist" {
   description = "Let the Veeps Icinga monitoring hosts skip WAF, rate limiting and bot fight mode."
   type        = bool
