@@ -327,6 +327,12 @@ variable "cache_bypass_admin_paths" {
   default     = ["/wp-admin", "/wp-login"]
 }
 
+variable "cache_bypass_admin_description" {
+  description = "Name of the admin cache-bypass rule. The default keeps the existing WordPress name so adopted zones see no change."
+  type        = string
+  default     = "Wordpress Admin Cache-Bypass"
+}
+
 variable "cache_everything" {
   description = "Cache every response that isn't bypassed above, HTML included."
   type        = bool

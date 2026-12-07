@@ -96,7 +96,7 @@ locals {
       ref               = local.refs.cache_bypass_health_check
     }] : [],
     length(var.cache_bypass_admin_paths) > 0 ? [{
-      description       = "Wordpress Admin Cache-Bypass"
+      description       = var.cache_bypass_admin_description
       action            = "set_cache_settings"
       action_parameters = { cache = false }
       expression        = join(" or ", [for p in var.cache_bypass_admin_paths : "(http.request.uri.path contains \"${p}\")"])
