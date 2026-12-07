@@ -18,6 +18,11 @@ output "rate_limit_ruleset_id" {
   value       = one(cloudflare_ruleset.rate_limit[*].id)
 }
 
+output "origin_secret_ruleset_id" {
+  description = "ID of the http_request_late_transform entrypoint ruleset, or null."
+  value       = one(cloudflare_ruleset.origin_secret[*].id)
+}
+
 output "managed_waf_ruleset_id" {
   description = "ID of the http_request_firewall_managed entrypoint ruleset, or null."
   value       = one(cloudflare_ruleset.managed_waf[*].id)

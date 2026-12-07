@@ -483,3 +483,34 @@ variable "healthchecks" {
   }))
   default = {}
 }
+
+# ---------------------------------------------------------------------------------------------------------------------
+# ORIGIN SECRET
+# One request header rule (http_request_late_transform) that sets a shared secret on origin requests for the listed
+# hosts. The origin refuses requests without it (e.g. openvox profile::nginx_waf_lucee require_edge_secret). The "set"
+# operation replaces any value a client sends.
+# ---------------------------------------------------------------------------------------------------------------------
+
+variable "origin_secret_hosts" {
+  description = "Hostnames whose origin requests carry the origin secret header. Empty creates no ruleset."
+  type        = list(string)
+  default     = []
+}
+
+variable "origin_secret_header" {
+  description = "Header name. Must match the origin's edge_secret_header."
+  type        = string
+  default     = "X-Origin-Secret"
+}
+
+variable "origin_secret_value" {
+  description = "Header value, 64 lowercase hex characters. Pass it from the environment; never commit it."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.origin_secret_value == null ? true : can(regex("^[0-9a-f]{64}$", var.origin_secret_value))
+    error_message = "origin_secret_value must be 64 lowercase hex characters."
+  }
+}

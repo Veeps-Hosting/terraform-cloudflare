@@ -63,6 +63,7 @@ assigned (`rule_refs`, and `ref` on raw rules). Pull them from `GET /zones/<id>/
 | Zone settings | 42 settings in `locals.tf` (SSL full, min TLS 1.2, TLS 1.3 zrt, cache level aggressive, security level medium, HSTS off, ...) | `websockets`, `opportunistic_onion`, `pseudo_ipv4`, `max_upload`, `challenge_ttl`, `ciphers`, plus `zone_settings_overrides` |
 | Custom WAF | Icinga allowlist, XML-RPC block, AI crawler block | head/tail rules, extra allowlists, extra Icinga IPs |
 | Rate limiting | none | `rate_limit_rules` (raw rule objects, http_ratelimit phase) |
+| Origin secret | none | `origin_secret_hosts`, `origin_secret_header`, `origin_secret_value` (sensitive; http_request_late_transform phase) |
 | Managed WAF | Cloudflare Managed + OWASP (PL1 only) | `waf_cloudflare_managed_overrides`, `waf_owasp_score_threshold`, `waf_owasp_action` |
 | Cache rules | Health check bypass, admin bypass | `health_check_path(_operator)`, `cache_bypass_admin_paths`, `cache_everything` |
 | Bot management | SBFM managed_challenge, static resources exempt, AI bots blocked, optimize WordPress | `is_robots_txt_managed`, `bot_preference_sync_enabled`, `bot_management_overrides` |

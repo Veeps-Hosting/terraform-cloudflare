@@ -114,6 +114,12 @@ import {
 }
 
 import {
+  for_each = length(var.origin_secret_hosts) > 0 && contains(keys(local.adopt_ruleset_ids), "http_request_late_transform") ? toset(["this"]) : toset([])
+  to       = cloudflare_ruleset.origin_secret[0]
+  id       = "zones/${local.zone_id}/${local.adopt_ruleset_ids["http_request_late_transform"]}"
+}
+
+import {
   for_each = contains(local.adopt_singletons, "bot_management") ? toset(["this"]) : toset([])
   to       = cloudflare_bot_management.this[0]
   id       = local.zone_id

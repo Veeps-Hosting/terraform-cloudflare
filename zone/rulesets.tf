@@ -158,3 +158,36 @@ resource "cloudflare_ruleset" "rate_limit" {
   phase   = "http_ratelimit"
   rules   = jsondecode(jsonencode(var.rate_limit_rules))
 }
+
+# Origin secret header. Built directly rather than through jsondecode(jsonencode()) so only the header value is marked
+# sensitive in a plan. Both guards matter: without a value the plan fails, instead of sending an empty header (or no
+# rule at all), either of which 403s every request at an origin that requires the header.
+resource "cloudflare_ruleset" "origin_secret" {
+  count = length(var.origin_secret_hosts) > 0 ? 1 : 0
+
+  zone_id = local.zone_id
+  name    = "default"
+  kind    = "zone"
+  phase   = "http_request_late_transform"
+  rules = [{
+    description = "Origin secret header"
+    action      = "rewrite"
+    action_parameters = {
+      headers = {
+        (var.origin_secret_header) = {
+          operation = "set"
+          value     = var.origin_secret_value
+        }
+      }
+    }
+    expression = "(http.host in {${join(" ", [for h in var.origin_secret_hosts : "\"${h}\""])}})"
+    ref        = "origin_secret"
+  }]
+
+  lifecycle {
+    precondition {
+      condition     = var.origin_secret_value != null && var.origin_secret_value != ""
+      error_message = "origin_secret_hosts is set, so origin_secret_value is required."
+    }
+  }
+}
