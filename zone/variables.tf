@@ -334,7 +334,7 @@ variable "cache_bypass_admin_description" {
 }
 
 variable "cache_everything" {
-  description = "Cache every response that isn't bypassed above, HTML included."
+  description = "Cache every response, HTML included. Emitted first; the bypass rules follow it and win."
   type        = bool
   default     = false
 }

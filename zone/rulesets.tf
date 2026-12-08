@@ -87,7 +87,17 @@ locals {
     }] : [],
   )
 
+  # Order matters. In the cache settings phase every matching rule applies and a later rule overrides an earlier
+  # one. Cache Everything matches every request, so it goes first and the bypass rules follow it. Until 1.5 it sat
+  # after the health check and admin bypasses and silently cancelled both.
   cache_rules = concat(
+    var.cache_everything ? [{
+      description       = "Cache Everything"
+      action            = "set_cache_settings"
+      action_parameters = { cache = true }
+      expression        = "true"
+      ref               = local.refs.cache_everything
+    }] : [],
     var.cache_bypass_health_check ? [{
       description       = "Wordpress Health Check Cache Bypass"
       action            = "set_cache_settings"
@@ -101,13 +111,6 @@ locals {
       action_parameters = { cache = false }
       expression        = join(" or ", [for p in var.cache_bypass_admin_paths : "(http.request.uri.path contains \"${p}\")"])
       ref               = local.refs.cache_bypass_admin
-    }] : [],
-    var.cache_everything ? [{
-      description       = "Cache Everything"
-      action            = "set_cache_settings"
-      action_parameters = { cache = true }
-      expression        = "true"
-      ref               = local.refs.cache_everything
     }] : [],
     length(var.cache_bypass_hosts) > 0 ? [{
       description       = "Cache Bypass Hosts"
