@@ -53,7 +53,7 @@ locals {
     webp                = "on"
   }
 
-  zone_settings = merge(
+  zone_settings = { for k, v in merge(
     local.zone_settings_baseline,
     {
       websockets          = local.onoff[var.websockets]
@@ -64,7 +64,12 @@ locals {
       ciphers             = var.ciphers
     },
     var.zone_settings_overrides,
-  )
+  ) : k => v if !contains(var.zone_settings_exclude, k) }
+
+  # Switches that default to a broader one, so existing leaves keep the resources they already hold in state.
+  manage_cache_reserve = var.manage_cache_reserve == null ? var.manage_tiered_caching : var.manage_cache_reserve
+  manage_universal_ssl = var.manage_universal_ssl == null ? var.manage_ssl : var.manage_universal_ssl
+  manage_total_tls     = var.manage_total_tls == null ? var.manage_ssl : var.manage_total_tls
 
   # Bot management baseline (Super Bot Fight Mode on Business), shared by every adopted zone.
   # cf_robots_variant and bot_preference_sync_enabled stay null unless set: provider 5.26 doesn't read them back on
@@ -119,6 +124,14 @@ locals {
   cloudflare_managed_ruleset_id = "efb7b8c949ac4650a09736fc376e9aee"
   owasp_ruleset_id              = "4814384a9e5d4991b9815dcfc25d2f1f"
   owasp_anomaly_score_rule_id   = "6179ae15870a4bb7b2d480d4843b323c" # 949110 Inbound Anomaly Score Exceeded
+
+  # Paranoia level N keeps the rules of levels 1 to N, so the categories above N are switched off. An explicit
+  # waf_owasp_disabled_categories wins.
+  owasp_disabled_categories = (
+    var.waf_owasp_disabled_categories != null
+    ? var.waf_owasp_disabled_categories
+    : [for level in range(var.waf_owasp_paranoia_level + 1, 5) : "paranoia-level-${level}"]
+  )
 
   # Skip everything (managed WAF, rate limiting, SBFM and the legacy products) for trusted sources.
   skip_all_parameters = {

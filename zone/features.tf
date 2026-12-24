@@ -47,7 +47,7 @@ resource "cloudflare_tiered_cache" "this" {
 }
 
 resource "cloudflare_zone_cache_reserve" "this" {
-  count = var.manage_tiered_caching ? 1 : 0
+  count = local.manage_cache_reserve ? 1 : 0
 
   zone_id = local.zone_id
   value   = local.onoff[var.cache_reserve]
@@ -62,14 +62,14 @@ resource "cloudflare_url_normalization_settings" "this" {
 }
 
 resource "cloudflare_universal_ssl_setting" "this" {
-  count = var.manage_ssl ? 1 : 0
+  count = local.manage_universal_ssl ? 1 : 0
 
   zone_id = local.zone_id
   enabled = var.universal_ssl
 }
 
 resource "cloudflare_total_tls" "this" {
-  count = var.manage_ssl ? 1 : 0
+  count = local.manage_total_tls ? 1 : 0
 
   zone_id = local.zone_id
   enabled = var.total_tls
@@ -109,4 +109,40 @@ resource "cloudflare_authenticated_origin_pulls_settings" "this" {
 
   zone_id = local.zone_id
   enabled = var.authenticated_origin_pulls
+}
+
+# ---------------------------------------------------------------------------------------------------------------------
+# ZONE LOCKDOWN, IP ACCESS RULES, WORKERS ROUTES
+# ---------------------------------------------------------------------------------------------------------------------
+
+resource "cloudflare_zone_lockdown" "this" {
+  for_each = var.zone_lockdowns
+
+  zone_id     = local.zone_id
+  description = each.value.description
+  urls        = each.value.urls
+  paused      = each.value.paused
+  priority    = each.value.priority
+  # Cloudflare files a CIDR range under ip_range and a single address under ip.
+  configurations = [for ip in each.value.ips : { target = strcontains(ip, "/") ? "ip_range" : "ip", value = ip }]
+}
+
+resource "cloudflare_access_rule" "this" {
+  for_each = var.ip_access_rules
+
+  zone_id = local.zone_id
+  mode    = each.value.mode
+  notes   = each.value.notes
+  configuration = {
+    target = each.value.target
+    value  = each.value.value
+  }
+}
+
+resource "cloudflare_workers_route" "this" {
+  for_each = var.workers_routes
+
+  zone_id = local.zone_id
+  pattern = each.value.pattern
+  script  = each.value.script
 }
