@@ -57,40 +57,114 @@ locals {
     var.firewall_rules_tail,
   )
 
-  managed_waf_rules = concat(
-    var.waf_cloudflare_managed ? [{
-      action = "execute"
-      action_parameters = {
-        id        = local.cloudflare_managed_ruleset_id
-        overrides = var.waf_cloudflare_managed_overrides
-        version   = "latest"
-      }
-      expression = "true"
-      ref        = local.refs.waf_cloudflare_managed
-    }] : [],
-    var.waf_owasp ? [{
-      action = "execute"
-      action_parameters = {
-        id = local.owasp_ruleset_id
-        overrides = {
-          categories = [for c in var.waf_owasp_disabled_categories : { category = c, enabled = false }]
-          rules = [{
-            id              = local.owasp_anomaly_score_rule_id
-            score_threshold = var.waf_owasp_score_threshold
-            action          = var.waf_owasp_action
-          }]
-        }
-        version = "latest"
-      }
-      expression = "true"
-      ref        = local.refs.waf_owasp
-    }] : [],
+  # A key that has nothing to say is left out rather than set to null: a null of unknown type inside these tuples
+  # crashes concat(), which is why leaves used to pass an overrides object even when they wanted none. The for
+  # expressions are how a key is made optional; a conditional can't return objects of two different shapes.
+  waf_cloudflare_managed_rule = var.waf_cloudflare_managed ? [{
+    action = "execute"
+    action_parameters = merge(
+      { id = local.cloudflare_managed_ruleset_id, version = "latest" },
+      { for k, v in { overrides = var.waf_cloudflare_managed_overrides } : k => v if v != null },
+    )
+    expression = "true"
+    ref        = local.refs.waf_cloudflare_managed
+  }] : []
+
+  # An explicit category list is passed on as given, empty included, so zones adopted with one see no change. A list
+  # derived from the paranoia level is left out when empty (level 4 switches nothing off).
+  waf_owasp_overrides = merge(
+    {
+      for k, v in { categories = [for c in local.owasp_disabled_categories : { category = c, enabled = false }] } :
+      k => v if var.waf_owasp_disabled_categories != null || length(local.owasp_disabled_categories) > 0
+    },
+    {
+      rules = [{
+        id              = local.owasp_anomaly_score_rule_id
+        score_threshold = var.waf_owasp_score_threshold
+        action          = var.waf_owasp_action
+      }]
+    },
   )
+
+  waf_owasp_rule = var.waf_owasp ? [{
+    action = "execute"
+    action_parameters = merge(
+      { id = local.owasp_ruleset_id, version = "latest" },
+      { for k, v in { overrides = local.waf_owasp_overrides } : k => v if var.waf_owasp_overrides },
+    )
+    expression = "true"
+    ref        = local.refs.waf_owasp
+  }] : []
+
+  managed_waf_rules = concat(
+    var.managed_waf_rules_head,
+    local.waf_cloudflare_managed_rule,
+    var.managed_waf_rules_before_owasp,
+    local.waf_owasp_rule,
+    var.managed_waf_rules_tail,
+  )
+
+  # ---------------------------------------------------------------------------------------------------------------
+  # Per-path rate limits.
+  # Paths are compared with the lower-cased request path, so the values are lower-cased here too: a limit written
+  # with a capital letter would otherwise never match. A regular expression (matches) is passed through as written,
+  # because lower-casing one changes its meaning (\D is not \d). Backslashes and double quotes are escaped for the
+  # rules language.
+  # ---------------------------------------------------------------------------------------------------------------
+  rate_limit_counter = { ip = "ip.src", visitor = "cf.unique_visitor_id" }
+
+  path_rate_limit_terms = [for l in var.path_rate_limits : {
+    field = l.url_decode ? "lower(url_decode(http.request.uri.path, \"r\"))" : "lower(http.request.uri.path)"
+    paths = [
+      for p in l.paths : replace(replace(l.path_operator == "matches" ? p : lower(p), "\\", "\\\\"), "\"", "\\\"")
+    ]
+    excludes = [for x in l.exclude_path_contains : replace(replace(lower(x), "\\", "\\\\"), "\"", "\\\"")]
+  }]
+
+  path_rate_limit_rules = [for i, l in var.path_rate_limits : {
+    description = coalesce(l.description, "Rate limit ${l.name}")
+    action      = l.action
+    enabled     = l.enabled
+    expression = format("(%s)", join(" and ", concat(
+      length(l.hosts) == 0 ? [] : [
+        length(l.hosts) == 1
+        ? "http.host eq \"${l.hosts[0]}\""
+        : "http.host in {${join(" ", [for h in l.hosts : "\"${h}\""])}}"
+      ],
+      length(l.methods) == 0 ? [] : [
+        "http.request.method in {${join(" ", [for m in l.methods : "\"${upper(m)}\""])}}"
+      ],
+      [format(length(l.paths) == 1 ? "%s" : "(%s)", join(" or ", [
+        for p in local.path_rate_limit_terms[i].paths : (
+          contains(["starts_with", "ends_with"], l.path_operator)
+          ? "${l.path_operator}(${local.path_rate_limit_terms[i].field}, \"${p}\")"
+          : "${local.path_rate_limit_terms[i].field} ${l.path_operator} \"${p}\""
+        )
+      ]))],
+      [for x in local.path_rate_limit_terms[i].excludes : "not ${local.path_rate_limit_terms[i].field} contains \"${x}\""],
+    )))
+    ratelimit = merge(
+      {
+        characteristics     = l.characteristics != null ? l.characteristics : [local.rate_limit_counter[l.per], "cf.colo.id"]
+        period              = l.period
+        requests_per_period = l.requests
+        mitigation_timeout = (
+          l.mitigation_timeout != null ? l.mitigation_timeout :
+          contains(["managed_challenge", "js_challenge", "challenge"], l.action) ? 0 : l.period
+        )
+      },
+      { for k, v in { counting_expression = l.counting_expression } : k => v if v != null },
+    )
+    ref = coalesce(l.ref, "path_rate_limit_${replace(lower(l.name), "/[^a-z0-9]+/", "_")}")
+  }]
+
+  rate_limit_rules = concat(var.rate_limit_rules, local.path_rate_limit_rules)
 
   # Order matters. In the cache settings phase every matching rule applies and a later rule overrides an earlier
   # one. Cache Everything matches every request, so it goes first and the bypass rules follow it. Until 1.5 it sat
   # after the health check and admin bypasses and silently cancelled both.
   cache_rules = concat(
+    var.cache_rules_head,
     var.cache_everything ? [{
       description       = "Cache Everything"
       action            = "set_cache_settings"
@@ -119,6 +193,7 @@ locals {
       expression        = join(" or ", [for h in var.cache_bypass_hosts : "(http.host eq \"${h}\")"])
       ref               = local.refs.cache_bypass_hosts
     }] : [],
+    var.cache_rules_tail,
   )
 }
 
@@ -153,13 +228,13 @@ resource "cloudflare_ruleset" "cache" {
 }
 
 resource "cloudflare_ruleset" "rate_limit" {
-  count = length(var.rate_limit_rules) > 0 ? 1 : 0
+  count = length(local.rate_limit_rules) > 0 ? 1 : 0
 
   zone_id = local.zone_id
   name    = "default"
   kind    = "zone"
   phase   = "http_ratelimit"
-  rules   = jsondecode(jsonencode(var.rate_limit_rules))
+  rules   = jsondecode(jsonencode(local.rate_limit_rules))
 }
 
 # Origin secret header. Built directly rather than through jsondecode(jsonencode()) so only the header value is marked
@@ -191,6 +266,25 @@ resource "cloudflare_ruleset" "origin_secret" {
     precondition {
       condition     = var.origin_secret_value != null && var.origin_secret_value != ""
       error_message = "origin_secret_hosts is set, so origin_secret_value is required."
+    }
+  }
+}
+
+# Entrypoint rulesets for the phases without dedicated inputs (redirects, transforms, origin and configuration
+# rules ...). The late transform phase belongs to the origin secret when that is in use.
+resource "cloudflare_ruleset" "phase" {
+  for_each = var.phase_rulesets
+
+  zone_id = local.zone_id
+  name    = "default"
+  kind    = "zone"
+  phase   = each.key
+  rules   = jsondecode(jsonencode(each.value))
+
+  lifecycle {
+    precondition {
+      condition     = !(each.key == "http_request_late_transform" && length(var.origin_secret_hosts) > 0)
+      error_message = "phase_rulesets can't hold http_request_late_transform while origin_secret_hosts is set: the origin secret rule owns that phase."
     }
   }
 }
